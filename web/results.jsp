@@ -884,6 +884,19 @@ boolean showLatestResults = "true".equals(request.getParameter("showLatest"));
         position: relative;
         overflow: hidden;
     }
+    .btn-error {
+        background: linear-gradient(135deg, var(--error), #f87171);
+        color: var(--white);
+    }
+    .inline-form {
+        display: inline;
+    }
+    .row-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+    }
     
     .action-btn::after {
         content: '';
@@ -2401,10 +2414,21 @@ boolean showLatestResults = "true".equals(request.getParameter("showLatest"));
                     </span>
                   </td>
                   <td>
-                    <a href="std-page.jsp?pgprt=2&eid=<%= e.getExamId() %>" class="action-btn">
-                      <i class="fas fa-eye"></i>
-                      View
-                    </a>
+                    <div class="row-actions">
+                      <a href="std-page.jsp?pgprt=2&eid=<%= e.getExamId() %>" class="action-btn">
+                        <i class="fas fa-eye"></i>
+                        View
+                      </a>
+                      <% if (currentUser != null && "admin".equalsIgnoreCase(currentUser.getType())) { %>
+                      <form method="post" action="controller.jsp?page=results&operation=delete" class="inline-form" onsubmit="return confirm('Are you sure you want to delete this exam result?');">
+                        <input type="hidden" name="eid" value="<%= e.getExamId() %>">
+                        <button type="submit" class="action-btn btn-error">
+                          <i class="fas fa-trash"></i>
+                          Delete
+                        </button>
+                      </form>
+                      <% } %>
+                    </div>
                   </td>
                 </tr>
                 <% 
