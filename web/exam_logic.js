@@ -1575,6 +1575,11 @@ function submitExam() {
         } else {
             var box = card.querySelector('.answers');
             if(!box) return;
+            var textarea = box.querySelector('textarea');
+            if (textarea && textarea.value.trim().length > 0) {
+                answeredQuestions++;
+                return;
+            }
             var maxSel = parseInt(box.getAttribute('data-max-select') || '1', 10);
             if(maxSel === 1) {
                 if(box.querySelector('input.single:checked')) answeredQuestions++;
@@ -1627,6 +1632,11 @@ function updateProgress() {
                 answered++;
             }
         } else {
+            var textarea = box.querySelector('textarea');
+            if (textarea && textarea.value.trim().length > 0) {
+                answered++;
+                return;
+            }
             var maxSel = parseInt(box.getAttribute('data-max-select') || '1', 10);
             if(maxSel === 1){
                 if(box.querySelector('input.single:checked')) answered++;

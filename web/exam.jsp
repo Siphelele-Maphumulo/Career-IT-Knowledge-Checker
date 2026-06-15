@@ -223,9 +223,11 @@
                     boolean isMultiTwo = false;
                     boolean isDragDrop = false;
                     boolean isRearrange = false;
+                    boolean isParagraph = false;
                     try{
                         String qt = q.getQuestion().toLowerCase();
                         String questionType = q.getQuestionType();
+                        isParagraph = "PARAGRAPH".equalsIgnoreCase(questionType);
                         isMultiTwo = "MultipleSelect".equalsIgnoreCase(questionType) ||
                                     qt.contains("select two") || qt.contains("choose two") || 
                                     qt.contains("pick two") || qt.contains("multiple answers") || 
@@ -236,6 +238,7 @@
                     } catch(Exception e) { 
                         isMultiTwo = false; 
                         isDragDrop = false;
+                        isParagraph = false;
                     }
 
                     String fullQuestion = q.getQuestion(), questionPart = "", codePart = "";
@@ -434,6 +437,17 @@
                                     </div>
                                     <input type="hidden" name="rearrangeQuestion_<%= i %>" value="true">
                                 </div>
+                            <% } else if (isParagraph) { %>
+                                <div class="paragraph-input-wrapper">
+                                    <label class="form-label paragraph-label" for="question<%= i %>">Your Answer</label>
+                                    <textarea class="form-control paragraph-input answer-input" 
+                                        id="question<%= i %>" 
+                                        name="question<%= i %>" 
+                                        data-qindex="<%= i %>" 
+                                        rows="6" 
+                                        placeholder="Type your paragraph answer here..."></textarea>
+                                    <div class="paragraph-note">This response will be recorded and reviewed manually after submission.</div>
+                                </div>
                             <% } else { %>
                                 <% if(isMultiTwo){ %>
                                     <div class="multi-select-note"><i class="fas fa-check-double"></i><strong>Choose up to 2 answers</strong></div>
@@ -459,7 +473,7 @@
                         </div>
                         <input type="hidden" name="qtext<%= i %>" value="<%= q.getQuestion() %>">
                         <input type="hidden" name="qid<%= i %>" value="<%= q.getQuestionId() %>">
-                        <input type="hidden" name="qtype<%= i %>" value="<%= isDragDrop?"dragdrop":(isRearrange?"rearrange":(isMultiTwo?"multi2":"single")) %>">
+                        <input type="hidden" name="qtype<%= i %>" value="<%= isDragDrop?"dragdrop":(isRearrange?"rearrange":(isParagraph?"paragraph":(isMultiTwo?"multi2":"single"))) %>">
                     </div>
                 <% } %>
                 </div>
