@@ -5,7 +5,9 @@
         <group>
             <file>file:/C:/xampp/htdocs/Career-IT%20Knowledge%20Checker/web/controller.jsp</file>
             <file>file:/C:/xampp/htdocs/Career-IT%20Knowledge%20Checker/web/questions.jsp</file>
-            <file>file:/C:/xampp/htdocs/Career-IT%20Knowledge%20Checker/src/java/myPackage/DatabaseClass.java</file>
+            <file>file:/C:/xampp/htdocs/Career-IT%20Knowledge%20Checker/web/loader.jsp</file>
+            <file>file:/C:/xampp/htdocs/Career-IT%20Knowledge%20Checker/web/exam.jsp</file>
+            <file>file:/C:/xampp/htdocs/Career-IT%20Knowledge%20Checker/web/modal-test.jsp</file>
             <file>file:/C:/xampp/htdocs/Career-IT%20Knowledge%20Checker/web/std-page.jsp</file>
         </group>
     </open-files>

@@ -49,7 +49,8 @@
             rs.getString("correct"),
             rs.getString("course_name"),
             rs.getString("question_type"),  // 9th parameter
-            rs.getString("image_path")      // 10th parameter
+            rs.getString("image_path"),     // 10th parameter
+            rs.getString("extra_data")
         );
             questionType = rs.getString("question_type") != null ? rs.getString("question_type") : "MCQ";
             // Set totalMarks separately since constructor doesn't include it
@@ -79,9 +80,33 @@
     String dropTargetsJson = "[]";
     String dragCorrectTargetsJson = "[]";
 
+    // Paragraph/Short Answer data for editing
+    String paragraphMinWords = "";
+    String paragraphMaxWords = "";
+    int paragraphMarks = 5;
+
     // Rearrange data for editing
     String rearrangeItemsJson = "[]";
     String rearrangeStyleFromDb = "vertical";
+
+    if ("PARAGRAPH".equalsIgnoreCase(questionType) && questionToEdit != null) {
+        try {
+            if (questionToEdit.getExtraData() != null && !questionToEdit.getExtraData().trim().isEmpty()) {
+                JSONObject extraObj = new JSONObject(questionToEdit.getExtraData());
+                if (extraObj.has("min_words")) {
+                    paragraphMinWords = String.valueOf(extraObj.optInt("min_words", 0));
+                }
+                if (extraObj.has("max_words")) {
+                    paragraphMaxWords = String.valueOf(extraObj.optInt("max_words", 0));
+                }
+                paragraphMarks = extraObj.optInt("paragraph_marks", paragraphMarks);
+            }
+        } catch (Exception ignore) {
+            paragraphMinWords = "";
+            paragraphMaxWords = "";
+            paragraphMarks = 5;
+        }
+    }
 
     if ("DRAG_AND_DROP".equals(questionType) && questionToEdit != null) {
         try {
@@ -1355,6 +1380,7 @@
                                 <option value="Code" <%= "Code".equals(questionType) ? "selected" : "" %>>Code Snippet</option>
                                 <option value="DRAG_AND_DROP" <%= "DRAG_AND_DROP".equals(questionType) ? "selected" : "" %>>Drag and Drop</option>
                                 <option value="REARRANGE" <%= "REARRANGE".equalsIgnoreCase(questionType) ? "selected" : "" %>>Rearrange (Order Items)</option>
+                                <option value="PARAGRAPH" <%= "PARAGRAPH".equalsIgnoreCase(questionType) ? "selected" : "" %>>Paragraph/Short Answer</option>
                             </select>
                         </div>
                     </div>
@@ -1382,6 +1408,33 @@
                                 <textarea name="opt3" id="editOpt3" class="option-input" rows="2"><%= questionToEdit.getOpt3() != null ? questionToEdit.getOpt3() : "" %></textarea>
                                 <textarea name="opt4" id="editOpt4" class="option-input" rows="2"><%= questionToEdit.getOpt4() != null ? questionToEdit.getOpt4() : "" %></textarea>
                             </div>
+                        </div>
+                    </div>
+
+                    <div id="editParagraphOptions" style="display:none;">
+                        <div class="form-group">
+                            <label class="form-label"><i class="fas fa-align-left" style="color: var(--accent-blue);"></i> Expected Answer Length (Optional)</label>
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label class="form-label" style="font-size: 12px;">Minimum Words</label>
+                                    <input type="number" name="minWords" id="editMinWords" class="form-control" min="0" max="10000" placeholder="e.g., 50" value="<%= paragraphMinWords %>">
+                                    <small class="form-hint">Minimum number of words expected</small>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" style="font-size: 12px;">Maximum Words</label>
+                                    <input type="number" name="maxWords" id="editMaxWords" class="form-control" min="0" max="10000" placeholder="e.g., 500" value="<%= paragraphMaxWords %>">
+                                    <small class="form-hint">Maximum number of words allowed</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label"><i class="fas fa-star" style="color: var(--warning);"></i> Total Marks for This Question</label>
+                            <input type="number" name="paragraphMarks" id="editParagraphMarks" class="form-control" min="1" max="100" value="<%= paragraphMarks %>" required>
+                            <small class="form-hint">This question will be manually graded after submission</small>
+                        </div>
+                        <div class="quick-add-indicator" style="background: #e9ecef; color: #0c63e4; border-left-color: var(--accent-blue); padding: 12px; border-radius: 8px; margin-top: 10px;">
+                            <i class="fas fa-info-circle"></i>
+                            <span><strong>Note:</strong> Paragraph/Short Answer questions are not auto-graded. Student responses are reviewed manually.</span>
                         </div>
                     </div>
 
@@ -1639,6 +1692,7 @@
                     </div>
 
                     <div class="form-actions">
+                        <a href="controller.jsp?operation=del&qid=<%= questionToEdit.getQuestionId() %>" class="btn btn-outline" onclick="return confirm('Delete this question permanently?');"><i class="fas fa-trash"></i> Delete</a>
                         <a href="adm-page.jsp?coursename=<%= currentCourseName %>&pgprt=4" class="btn btn-outline"><i class="fas fa-times"></i> Cancel</a>
                         <button type="submit" class="btn btn-primary" id="editSubmitBtn" onclick="return validateAndSubmit(event)"><i class="fas fa-save"></i> Update Question</button>
                     </div>
@@ -2318,11 +2372,12 @@
         const dragDrop = document.getElementById("editDragDropOptions");
         const dragDropEditor = document.getElementById("dragDropEditor");
         const rearrange = document.getElementById("editRearrangeOptions");
+        const paragraphOptions = document.getElementById("editParagraphOptions");
         const correct = document.getElementById("editCorrectAnswer");
         const trueFalseSelect = document.getElementById("editTrueFalseSelect");
         
         document.getElementById("questionTypeHidden").value = qType;
-    
+
         // Hide all option containers first
         mcq.style.display = "none";
         single.style.display = "none";
@@ -2331,14 +2386,7 @@
         dragDrop.style.display = "none";
         dragDropEditor.style.display = "none";
         if (rearrange) rearrange.style.display = "none";
-
-        // Default state: re-enable fields (REARRANGE branch will disable)
-        const opt1El = document.getElementById('editOpt1');
-        const opt2El = document.getElementById('editOpt2');
-        const opt3El = document.getElementById('editOpt3');
-        const opt4El = document.getElementById('editOpt4');
-        if (opt1El) opt1El.disabled = false;
-        if (opt2El) opt2El.disabled = false;
+        if (paragraphOptions) paragraphOptions.style.display = "none";
         if (opt3El) opt3El.disabled = false;
         if (opt4El) opt4El.disabled = false;
         if (correct) correct.disabled = false;
@@ -2420,13 +2468,13 @@
             single.style.display = "none";
 
             // Disable option inputs so they don't interfere
-            if (opt1El) { opt1El.required = false; opt1El.disabled = true; }
-            if (opt2El) { opt2El.required = false; opt2El.disabled = true; }
-            if (opt3El) { opt3El.required = false; opt3El.disabled = true; }
-            if (opt4El) { opt4El.required = false; opt4El.disabled = true; }
+            if (opt1El) { opt1El.required = false; opt1El.disabled = true; opt1El.value = ""; }
+            if (opt2El) { opt2El.required = false; opt2El.disabled = true; opt2El.value = ""; }
+            if (opt3El) { opt3El.required = false; opt3El.disabled = true; opt3El.value = ""; }
+            if (opt4El) { opt4El.required = false; opt4El.disabled = true; opt4El.value = ""; }
 
             // Disable correct answer input
-            if (correct) { correct.required = false; correct.disabled = true; }
+            if (correct) { correct.required = false; correct.disabled = true; correct.value = ""; }
 
             // Initialize rearrange UI
             setTimeout(() => {
@@ -2435,6 +2483,24 @@
                 }
             }, 50);
             
+        } else if (qType === "PARAGRAPH") {
+            if (paragraphOptions) paragraphOptions.style.display = "block";
+
+            // Hide all other controllers
+            mcq.style.display = "none";
+            single.style.display = "none";
+            multiple.style.display = "none";
+            trueFalse.style.display = "none";
+            dragDrop.style.display = "none";
+            dragDropEditor.style.display = "none";
+            if (rearrange) rearrange.style.display = "none";
+
+            if (opt1El) { opt1El.required = false; opt1El.disabled = true; opt1El.value = ""; }
+            if (opt2El) { opt2El.required = false; opt2El.disabled = true; opt2El.value = ""; }
+            if (opt3El) { opt3El.required = false; opt3El.disabled = true; opt3El.value = ""; }
+            if (opt4El) { opt4El.required = false; opt4El.disabled = true; opt4El.value = ""; }
+            if (correct) { correct.required = false; correct.disabled = true; correct.value = ""; }
+
         } else if (qType === "MultipleSelect") {
             // Show MCQ options and multiple select container
             mcq.style.display = "block";
@@ -2690,6 +2756,8 @@ window.addEventListener('DOMContentLoaded', function() {
                 msg = "At least 2 items are required for rearrange questions.";
             }
             
+        } else if (qType === "PARAGRAPH") {
+            // Paragraph/Short Answer questions do not require options or correct answer fields.
         } else if (qType === "MultipleSelect") {
             const opt1 = document.getElementById('editOpt1').value.trim();
             const opt2 = document.getElementById('editOpt2').value.trim();
