@@ -4374,3 +4374,26 @@ if (document.querySelector('.exam-header-container')) {
     window.timerManager.start();
 }
 </script>
+
+<!-- ====================== PROCTORING SYSTEM ====================== -->
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<script>
+// Global variables for proctoring
+window.examId = '<%= session.getAttribute("examId") != null ? session.getAttribute("examId") : "0" %>';
+window.studentId = '<%= session.getAttribute("userId") != null ? session.getAttribute("userId") : "0" %>';
+</script>
+
+<!-- Include the full proctoring script -->
+<script src="proctoring_v2.js"></script>
+
+<script>
+// Auto-start proctoring when exam begins
+document.addEventListener('DOMContentLoaded', function() {
+    const beginBtn = document.getElementById('beginButton');
+    if (beginBtn) {
+        beginBtn.addEventListener('click', function() {
+            sessionStorage.setItem('proctorAutoStart', '1');
+        });
+    }
+});
+</script>

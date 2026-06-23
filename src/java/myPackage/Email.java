@@ -179,7 +179,7 @@ public class Email {
             "        </div>" +
             "        <div class='content'>" +
             "            <h2>Hello " + firstName + ",</h2>" +
-            "            <p>Thank you for registering with Careers IT. To complete your registration, please use the verification code below:</p>"
+            "            <p>Thank you for registering with Careers IT. To complete your registration, please use the verification code below:</p>" +
             "            <div class='code-container'>" +
             "                <div class='code'>" + code + "</div>" +
             "            </div>" +
