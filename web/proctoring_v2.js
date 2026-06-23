@@ -1,16 +1,18 @@
 class ProctoringSystem { 
-    constructor() { 
+    constructor(examId, studentId) {
         this.examActive = true; 
         this.terminated = false;
         this.violations = []; 
         this.warningCount = 0; 
         this.MAX_WARNINGS = 5;
+        this.examId = examId || window.examId || '0';
+        this.studentId = studentId || window.studentId || '0';
 
         // Anti-false-positive controls
         this.violationCooldownMs = 15000;
         this.lastViolationAt = {};
         this.examStartAt = Date.now();
-        this.gracePeriodMs = 8000; // Reduced for faster activation
+        this.gracePeriodMs = 8000;
 
         // Natural behavior tolerance
         this.audioSampleMs = 500;
@@ -23,14 +25,14 @@ class ProctoringSystem {
         this.fastMouseStartAt = null;
         this.lastFastMouseFlagAt = 0;
 
-        // ACCURACY-ENHANCED THRESHOLDS (fixed for better detection)
+        // ACCURACY-ENHANCED THRESHOLDS
         this.NOISE_THRESHOLD = 37.6;
         this.MULTIPLE_VOICES_THRESHOLD = 400;
-        this.EYE_OFF_SCREEN_THRESHOLD = 2500; // 2.5 seconds (more responsive)
-        this.HEAD_MOVEMENT_THRESHOLD = 0.14;  // 14% movement (stricter)
-        this.FACE_LOST_THRESHOLD = 400;       // 0.4 seconds (faster detection)
-        this.MOUTH_MOVEMENT_THRESHOLD = 1.6;  // pixels
-        this.LOOKING_DOWN_ANGLE = -12;        // degrees
+        this.EYE_OFF_SCREEN_THRESHOLD = 2500;
+        this.HEAD_MOVEMENT_THRESHOLD = 0.14;
+        this.FACE_LOST_THRESHOLD = 400;
+        this.MOUTH_MOVEMENT_THRESHOLD = 1.6;
+        this.LOOKING_DOWN_ANGLE = -12;
 
         // Countdown state
         this.countdownActive = false;
@@ -53,45 +55,28 @@ class ProctoringSystem {
         // Media streams 
         this.audioStream = null; 
         this.videoStream = null; 
-        this.videoElement = null;  // Store reference for screenshot
+        this.videoElement = null;
 
         // Face detection 
         this.faceapi = null; 
         this.detectionInterval = null; 
         this.audioMonitor = null;
         
-        // Flag to track if camera is active
         this.cameraActive = false;
     } 
 
     async initialize(sharedStream) { 
         console.log('🔒 Initializing Professional Proctoring System...'); 
-        
-        // Show proctoring status with camera indicator
         this.showStatusBanner(); 
-
-        // Load face detection library 
         await this.loadFaceApi(); 
 
-        // ========== FIX 1: FORCE CAMERA ACTIVATION ==========
-        // Always request fresh camera stream to ensure it's working
         try {
             console.log('📷 Requesting camera access...');
-            
-            // If sharedStream is provided but not active, request fresh one
             let streamToUse = sharedStream;
             if (!streamToUse || !streamToUse.active || streamToUse.getVideoTracks().length === 0) {
                 streamToUse = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        width: { ideal: 640 },
-                        height: { ideal: 480 },
-                        frameRate: { ideal: 24 }
-                    },
-                    audio: {
-                        echoCancellation: false,
-                        noiseSuppression: false,
-                        autoGainControl: true
-                    }
+                    video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } },
+                    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true }
                 });
                 console.log('✅ Fresh camera stream acquired');
             }
@@ -99,8 +84,6 @@ class ProctoringSystem {
             this.audioStream = streamToUse;
             this.videoStream = streamToUse;
             this.cameraActive = true;
-            
-            // ========== FIX 2: SHOW CAMERA PREVIEW ==========
             this.showCameraPreview();
             
         } catch (err) {
@@ -110,7 +93,6 @@ class ProctoringSystem {
             return;
         }
 
-        // Initialize all monitoring systems 
         await this.initAudioMonitoring(); 
         await this.initVideoMonitoring(); 
         this.initEnvironmentLockdown(); 
@@ -118,13 +100,11 @@ class ProctoringSystem {
         this.startMonitoringLoop(); 
 
         console.log('✅ Proctoring System Active - Camera ON'); 
-        this.logToServer('INFO', 'Proctoring started successfully with camera'); 
+        this.logToServer('INFO', 'Proctoring started successfully');
         this.updateCameraStatus('✅ Camera active - Face monitoring engaged');
     }
     
-    // ========== NEW: Show camera preview for user transparency ==========
     showCameraPreview() {
-        // Create camera preview element if not exists
         let previewContainer = document.getElementById('camera-preview-container');
         if (!previewContainer) {
             previewContainer = document.createElement('div');
@@ -133,7 +113,6 @@ class ProctoringSystem {
             previewContainer.title = "Your camera feed - click to expand";
             document.body.appendChild(previewContainer);
             
-            // Add expand on click
             previewContainer.addEventListener('click', () => {
                 if (previewContainer.style.width === '320px') {
                     previewContainer.style.width = '160px';
@@ -145,7 +124,6 @@ class ProctoringSystem {
             });
         }
         
-        // Create or get video element for preview
         let previewVideo = document.getElementById('camera-preview-video');
         if (!previewVideo) {
             previewVideo = document.createElement('video');
@@ -197,6 +175,10 @@ class ProctoringSystem {
                 50% { opacity: 0.5; transform: scale(1.2); } 
                 100% { opacity: 1; transform: scale(1); } 
             } 
+            @keyframes warningFlash {
+                0% { background: #ef4444; }
+                100% { background: #09294d; }
+            }
         `; 
         document.head.appendChild(style); 
     } 
@@ -213,8 +195,7 @@ class ProctoringSystem {
             script.src = 'https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js'; 
             script.onload = async () => { 
                 try { 
-                    // Use reliable CDN for models
-                    const MODEL_URL = 'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights';
+                    const MODEL_URL = 'models';
                     await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL); 
                     await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL); 
                     await faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL); 
@@ -240,12 +221,11 @@ class ProctoringSystem {
                 throw new Error('No video stream available');
             }
 
-            // Create visible video element for processing (not hidden anymore for better detection)
             let videoElement = document.getElementById('proctorVideo'); 
             if (!videoElement) { 
                 videoElement = document.createElement('video'); 
                 videoElement.id = 'proctorVideo'; 
-                videoElement.style.cssText = 'position: fixed; top: -9999px; left: -9999px; width: 1px; height: 1px; opacity: 0;'; // hidden but still processes
+                videoElement.style.cssText = 'position: fixed; top: -9999px; left: -9999px; width: 1px; height: 1px; opacity: 0;';
                 document.body.appendChild(videoElement); 
             } 
 
@@ -253,7 +233,6 @@ class ProctoringSystem {
             videoElement.muted = true; 
             videoElement.setAttribute('playsinline', '');
             
-            // Wait for video to be ready
             await new Promise((resolve) => {
                 videoElement.onloadedmetadata = () => {
                     videoElement.play().then(resolve).catch(resolve);
@@ -262,14 +241,10 @@ class ProctoringSystem {
             });
             
             this.videoElement = videoElement;
-
-            // Create canvas for processing 
             this.videoCanvas = document.createElement('canvas'); 
             this.videoContext = this.videoCanvas.getContext('2d'); 
 
-            // Start face detection with faster interval for accuracy
             this.startFaceDetection(videoElement); 
-            
             this.updateCameraStatus('✅ Camera ready - tracking face');
 
         } catch (err) { 
@@ -280,7 +255,6 @@ class ProctoringSystem {
     } 
 
     async startFaceDetection(videoElement) { 
-        // Faster detection for accuracy (300ms instead of 500ms)
         this.detectionInterval = setInterval(async () => { 
             if (!this.examActive || !videoElement || !videoElement.videoWidth) return; 
 
@@ -292,16 +266,13 @@ class ProctoringSystem {
                         .withFaceExpressions(); 
                     this.processFaceDetections(detections); 
                     
-                    // Update camera status based on detection
                     if (detections.length > 0 && !this.cameraStatusUpdated) {
                         this.updateCameraStatus('✅ Face detected - monitoring active');
                         this.cameraStatusUpdated = true;
                     }
                 } 
-            } catch (err) { 
-                // Silent fail 
-            } 
-        }, 300); // Faster detection = more accurate
+            } catch (err) { }
+        }, 300);
     } 
 
     processFaceDetections(detections) { 
@@ -318,14 +289,12 @@ class ProctoringSystem {
         this.hideCountdown();
         this.updateCameraStatus('✅ Face locked - monitoring');
 
-        // Multiple faces detection 
         if (detections.length > 1) { 
             this.logViolation('VISUAL', 'Multiple people detected in camera frame'); 
         } 
 
         const face = detections[0]; 
 
-        // GAZE DETECTION (improved accuracy)
         const lookingAtScreen = this.detectGazeDirection(face.landmarks); 
         if (!lookingAtScreen) { 
             if (Date.now() - this.lastEyeContact > this.EYE_OFF_SCREEN_THRESHOLD) { 
@@ -336,7 +305,6 @@ class ProctoringSystem {
             this.lastEyeContact = Date.now(); 
         } 
 
-        // Head movement detection
         const headMovement = this.detectHeadMovement(face.landmarks); 
         if (headMovement > this.HEAD_MOVEMENT_THRESHOLD) {
             const now = Date.now();
@@ -349,79 +317,350 @@ class ProctoringSystem {
             this.headMovementStartAt = null;
         }
 
-        // Face obstruction
         if (this.detectFaceObstruction(face.landmarks)) { 
             this.logViolation('VISUAL', 'Face partially obscured'); 
         } 
 
-        // Looking down detection (phone in lap)
         const headPose = this.estimateHeadPose(face.landmarks); 
         if (headPose.pitch < this.LOOKING_DOWN_ANGLE) { 
             this.logViolation('VISUAL', 'Looking down - possible phone use'); 
         } 
 
-        // Lip movement
         if (this.detectLipMovement(face.landmarks, face.expressions)) { 
             this.logViolation('BEHAVIOR', 'Lip movement detected - possible verbal communication'); 
         } 
     } 
 
-    // ... (keep all your existing detection methods: detectGazeDirection, eyeAspectRatio, 
-    // detectHeadMovement, detectFaceObstruction, estimateHeadPose, detectLipMovement, 
-    // processFallbackDetection, initAudioMonitoring, calibrateNoise, analyzeAudio, 
-    // calculateVariance, initEnvironmentLockdown, enforceFullscreen, 
-    // initBehavioralMonitoring, startMonitoringLoop, shouldCountViolation, 
-    // isInGracePeriod, logViolation, captureEvidence, showWarning, 
-    // autoSubmitForCheating, handleCountdown, showCountdown, updateCountdown, 
-    // hideCountdown, sendViolationToServer, logToServer, stop)
-    
-    // NOTE: Keep all the existing methods above exactly as they are in your original code.
-    // Only the initialize() and video-related methods have been enhanced above.
+    detectGazeDirection(landmarks) {
+        const leftEye = landmarks.getLeftEye();
+        const rightEye = landmarks.getRightEye();
+        const nose = landmarks.getNose();
+
+        if (!leftEye.length || !rightEye.length || !nose.length) return true;
+
+        const eyeCenterX = (leftEye[0].x + rightEye[3].x) / 2;
+        const noseX = nose[0].x;
+        const offset = Math.abs(eyeCenterX - noseX) / 100;
+
+        return offset < 0.35;
+    }
+
+    detectHeadMovement(landmarks) {
+        const nose = landmarks.getNose();
+        if (!nose || nose.length === 0) return 0;
+
+        if (!this.previousNosePosition) {
+            this.previousNosePosition = { x: nose[0].x, y: nose[0].y };
+            return 0;
+        }
+
+        const movement = Math.hypot(
+            nose[0].x - this.previousNosePosition.x,
+            nose[0].y - this.previousNosePosition.y
+        ) / 30;
+
+        this.previousNosePosition = { x: nose[0].x, y: nose[0].y };
+        return movement;
+    }
+
+    detectFaceObstruction(landmarks) {
+        return landmarks.positions.length < 68;
+    }
+
+    estimateHeadPose(landmarks) {
+        const nose = landmarks.getNose();
+        const jaw = landmarks.getJawOutline();
+        if (!nose.length || !jaw.length) return { pitch: 0 };
+
+        const noseTip = nose[3];
+        const chin = jaw[8];
+        const pitch = Math.atan2(noseTip.y - chin.y, noseTip.x - chin.x) * (180 / Math.PI) + 90;
+
+        return { pitch: pitch };
+    }
+
+    detectLipMovement(landmarks, expressions) {
+        const mouth = landmarks.getMouth();
+        if (!mouth.length) return false;
+
+        const mouthHeight = Math.abs(mouth[14].y - mouth[18].y);
+        let moved = false;
+
+        if (this.previousMouthHeight !== null) {
+            if (Math.abs(mouthHeight - this.previousMouthHeight) > this.MOUTH_MOVEMENT_THRESHOLD) {
+                moved = true;
+            }
+        }
+
+        this.previousMouthHeight = mouthHeight;
+        return moved || expressions.surprised > 0.8;
+    }
+
+    async initAudioMonitoring() {
+        try {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const source = audioContext.createMediaStreamSource(this.audioStream);
+            const analyser = audioContext.createAnalyser();
+            analyser.fftSize = 512;
+            source.connect(analyser);
+            
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+            setTimeout(() => this.calibrateNoise(analyser), 2000);
+            
+            this.audioMonitor = setInterval(() => {
+                if (!this.examActive) return;
+                analyser.getByteFrequencyData(dataArray);
+                this.analyzeAudio(dataArray);
+            }, this.audioSampleMs);
+        } catch (e) {
+            console.warn('Audio monitoring failed:', e);
+        }
+    }
+
+    calibrateNoise(analyser) {
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        let sum = 0;
+        for (let i = 0; i < 10; i++) {
+            analyser.getByteFrequencyData(dataArray);
+            sum += dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+        }
+        this.backgroundNoiseBaseline = sum / 10;
+        this.calibrationComplete = true;
+        console.log('✅ Audio calibration complete. Baseline:', this.backgroundNoiseBaseline);
+    }
+
+    analyzeAudio(dataArray) {
+        if (!this.calibrationComplete) return;
+        const average = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+
+        if (average > this.backgroundNoiseBaseline + this.NOISE_THRESHOLD) {
+            if (!this.noiseSpikeStartAt) this.noiseSpikeStartAt = Date.now();
+            if (Date.now() - this.noiseSpikeStartAt > this.noiseSpikeMinDurationMs) {
+                this.logViolation('AUDIO', 'Sustained background noise detected');
+                this.noiseSpikeStartAt = Date.now();
+            }
+        } else {
+            this.noiseSpikeStartAt = null;
+        }
+
+        const variance = this.calculateVariance(dataArray);
+        if (variance > this.MULTIPLE_VOICES_THRESHOLD) {
+            if (!this.voiceVarianceStartAt) this.voiceVarianceStartAt = Date.now();
+            if (Date.now() - this.voiceVarianceStartAt > this.voiceVarianceMinDurationMs) {
+                this.logViolation('AUDIO', 'Multiple voices or abnormal sound patterns detected');
+                this.voiceVarianceStartAt = Date.now();
+            }
+        } else {
+            this.voiceVarianceStartAt = null;
+        }
+    }
+
+    calculateVariance(dataArray) {
+        const mean = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+        return dataArray.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / dataArray.length;
+    }
+
+    initEnvironmentLockdown() {
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && this.examActive) {
+                this.logViolation('SECURITY', 'Tab switched or window minimized');
+                this.autoSubmitForCheating('Security Violation: Tab switching is forbidden');
+            }
+        });
+
+        window.addEventListener('blur', () => {
+            if (this.examActive) {
+                this.logViolation('SECURITY', 'Window focus lost');
+            }
+        });
+
+        this.enforceFullscreen();
+
+        document.addEventListener('copy', (e) => e.preventDefault());
+        document.addEventListener('paste', (e) => e.preventDefault());
+        document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey || e.altKey || e.metaKey || e.key.startsWith('F')) {
+                if (e.key !== 'F11') {
+                    e.preventDefault();
+                    this.logViolation('SECURITY', `Forbidden key combination: ${e.key}`);
+                }
+            }
+        });
+    }
+
+    enforceFullscreen() {
+        const checkFullscreen = () => {
+            if (!document.fullscreenElement && this.examActive) {
+                this.logViolation('SECURITY', 'Exited fullscreen mode');
+                document.documentElement.requestFullscreen().catch(() => {});
+            }
+        };
+        document.addEventListener('fullscreenchange', checkFullscreen);
+        setInterval(checkFullscreen, 5000);
+    }
+
+    initBehavioralMonitoring() {
+        let lastX = 0, lastY = 0, lastTime = Date.now();
+        document.addEventListener('mousemove', (e) => {
+            const now = Date.now();
+            const dt = (now - lastTime) / 1000;
+            if (dt > 0) {
+                const dist = Math.hypot(e.clientX - lastX, e.clientY - lastY);
+                const speed = dist / dt;
+                if (speed > this.FAST_MOUSE_SPEED_PX_PER_S) {
+                    if (!this.fastMouseStartAt) this.fastMouseStartAt = now;
+                    if (now - this.fastMouseStartAt > this.FAST_MOUSE_SUSTAIN_MS) {
+                        if (now - this.lastFastMouseFlagAt > this.FAST_MOUSE_COOLDOWN_MS) {
+                            this.logViolation('BEHAVIOR', 'Erratic mouse movement');
+                            this.lastFastMouseFlagAt = now;
+                        }
+                    }
+                } else {
+                    this.fastMouseStartAt = null;
+                }
+            }
+            lastX = e.clientX; lastY = e.clientY; lastTime = now;
+        });
+    }
+
+    startMonitoringLoop() {
+        setInterval(() => {
+            if (!this.examActive) return;
+            const devtools = window.outerWidth - window.innerWidth > 160 || window.outerHeight - window.innerHeight > 160;
+            if (devtools) {
+                this.logViolation('SECURITY', 'Developer tools detected');
+                this.autoSubmitForCheating('Security Violation: Developer tools detected');
+            }
+        }, 2000);
+    }
+
+    shouldCountViolation(type) {
+        const now = Date.now();
+        if (now - this.examStartAt < this.gracePeriodMs) return false;
+        if (this.lastViolationAt[type] && now - this.lastViolationAt[type] < this.violationCooldownMs) return false;
+        this.lastViolationAt[type] = now;
+        return true;
+    }
+
+    logViolation(type, description) {
+        if (!this.examActive || !this.shouldCountViolation(type)) return;
+
+        this.warningCount++;
+        const violation = {
+            type,
+            description,
+            timestamp: new Date().toISOString(),
+            examId: this.examId,
+            studentId: this.studentId,
+            warningNumber: this.warningCount
+        };
+
+        this.violations.push(violation);
+        console.warn(`🚨 PROCTORING VIOLATION [${type}]: ${description}`);
+
+        const counter = document.getElementById('violation-counter');
+        if (counter) counter.textContent = this.warningCount;
+
+        this.showWarning(description);
+        this.captureEvidence(violation);
+        this.sendViolationToServer(violation);
+
+        if (this.warningCount >= this.MAX_WARNINGS) {
+            this.autoSubmitForCheating('Maximum warnings exceeded');
+        }
+    }
+
+    async captureEvidence(violation) {
+        if (!this.videoElement) return;
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 480;
+        canvas.getContext('2d').drawImage(this.videoElement, 0, 0, 640, 480);
+        violation.screenshot = canvas.toDataURL('image/jpeg', 0.6);
+    }
+
+    showWarning(message) {
+        const banner = document.getElementById('proctoring-banner');
+        if (banner) {
+            banner.style.animation = 'warningFlash 0.5s 3';
+            setTimeout(() => banner.style.animation = '', 1500);
+        }
+
+        const toast = document.createElement('div');
+        toast.style.cssText = 'position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #ef4444; color: white; padding: 12px 25px; border-radius: 8px; z-index: 100000; box-shadow: 0 4px 15px rgba(0,0,0,0.3); font-weight: bold; font-size: 14px;';
+        toast.innerHTML = `⚠️ WARNING (${this.warningCount}/${this.MAX_WARNINGS}): ${message}`;
+        document.body.appendChild(toast);
+        setTimeout(() => toast.remove(), 4000);
+    }
+
+    autoSubmitForCheating(reason) {
+        if (this.terminated) return;
+        this.terminated = true;
+        this.examActive = false;
+
+        this.logToServer('CRITICAL', `EXAM TERMINATED: ${reason}`);
+        alert(`EXAM TERMINATED: ${reason}\n\nYour responses are being submitted.`);
+
+        const form = document.getElementById('myform');
+        if (form) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'cheating_terminated';
+            input.value = 'true';
+            form.appendChild(input);
+            form.submit();
+        }
+    }
+
+    handleCountdown(timeLost, reason) {
+        const remaining = Math.ceil((15000 - timeLost) / 1000);
+        if (remaining <= 0) {
+            this.autoSubmitForCheating(`Face not detected for 15 seconds`);
+        } else if (remaining <= 10) {
+            this.showCountdown(remaining, reason);
+        }
+    }
+
+    showCountdown(seconds, reason) {
+        if (!this.countdownOverlay) {
+            this.countdownOverlay = document.createElement('div');
+            this.countdownOverlay.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(220, 38, 38, 0.9); color: white; z-index: 100001; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: sans-serif;';
+            document.body.appendChild(this.countdownOverlay);
+        }
+        this.countdownOverlay.style.display = 'flex';
+        this.countdownOverlay.innerHTML = `<h1 style="font-size: 48px; margin-bottom: 20px;">⚠️ ${reason}</h1><div style="font-size: 120px; font-weight: bold;">${seconds}</div><p style="font-size: 20px; margin-top: 20px;">Please return to the camera view immediately!</p>`;
+    }
+
+    hideCountdown() {
+        if (this.countdownOverlay) this.countdownOverlay.style.display = 'none';
+    }
+
+    sendViolationToServer(violation) {
+        const formData = new FormData();
+        formData.append('page', 'proctoring');
+        formData.append('operation', 'log_violation');
+        formData.append('violation_data', JSON.stringify(violation));
+        fetch('controller.jsp', { method: 'POST', body: formData }).catch(console.error);
+    }
+
+    logToServer(type, message) {
+        const formData = new FormData();
+        formData.append('page', 'proctoring');
+        formData.append('operation', 'log_violation');
+        formData.append('violation_data', JSON.stringify({
+            type, description: message, timestamp: new Date().toISOString(),
+            examId: this.examId, studentId: this.studentId
+        }));
+        fetch('controller.jsp', { method: 'POST', body: formData }).catch(console.error);
+    }
+
+    stop() {
+        this.examActive = false;
+        if (this.detectionInterval) clearInterval(this.detectionInterval);
+        if (this.audioMonitor) clearInterval(this.audioMonitor);
+        if (this.videoStream) this.videoStream.getTracks().forEach(t => t.stop());
+    }
 }
 
-// ========== FIXED AUTO-START WITH FORCED CAMERA ==========
-document.addEventListener('DOMContentLoaded', function () {
-    (async function() {
-        try {
-            // Check if exam form exists
-            var examForm = document.getElementById('myform');
-            if (!examForm) return;
-            
-            // Don't re-initialize if already running
-            if (window.proctor && window.proctor.examActive) return;
-            
-            console.log('🚀 Auto-starting proctoring with camera...');
-            
-            // Force camera access immediately
-            let stream = null;
-            try {
-                stream = await navigator.mediaDevices.getUserMedia({ 
-                    video: { 
-                        width: { ideal: 640 },
-                        height: { ideal: 480 }
-                    }, 
-                    audio: true 
-                });
-                console.log('✅ Camera and microphone access granted');
-            } catch (err) {
-                console.error('❌ Could not access camera:', err);
-                // Show user-friendly message
-                const warningDiv = document.createElement('div');
-                warningDiv.style.cssText = 'position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #dc2626; color: white; padding: 15px 25px; border-radius: 8px; z-index: 100000; font-weight: bold;';
-                warningDiv.innerHTML = '⚠️ Camera access required for proctoring. Please allow camera permissions and refresh.';
-                document.body.appendChild(warningDiv);
-                setTimeout(() => warningDiv.remove(), 5000);
-                return;
-            }
-            
-            var p = new ProctoringSystem();
-            window.proctor = p;
-            await p.initialize(stream);
-            
-        } catch (err) {
-            console.error('Auto-start proctoring failed:', err);
-        }
-   })();
-});
-
-    // Begin button proctoring hook moved to the confirmation modal handler above.
